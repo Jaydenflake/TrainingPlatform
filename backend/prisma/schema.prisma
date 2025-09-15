@@ -1,0 +1,257 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  STUDENT
+  INSTRUCTOR
+  ADMIN
+}
+
+enum AssignmentType {
+  QUIZ
+  PROJECT
+  ESSAY
+  PRACTICAL
+}
+
+enum SubmissionStatus {
+  PENDING
+  SUBMITTED
+  GRADED
+  LATE
+}
+
+model User {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  password    String
+  firstName   String
+  lastName    String
+  role        UserRole @default(STUDENT)
+  avatar      String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relationships
+  enrollments     Enrollment[]
+  instructedCourses Course[]
+  submissions     Submission[]
+  announcements   Announcement[]
+  discussionPosts DiscussionPost[]
+  grades          Grade[]
+
+  @@map("users")
+}
+
+model Course {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  code        String   @unique
+  credits     Int      @default(3)
+  isActive    Boolean  @default(true)
+  startDate   DateTime
+  endDate     DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relationships
+  instructorId   String
+  instructor     User           @relation(fields: [instructorId], references: [id])
+  enrollments    Enrollment[]
+  modules        Module[]
+  assignments    Assignment[]
+  announcements  Announcement[]
+  discussions    Discussion[]
+
+  @@map("courses")
+}
+
+model Enrollment {
+  id           String   @id @default(cuid())
+  enrolledAt   DateTime @default(now())
+  completedAt  DateTime?
+  progress     Float    @default(0.0)
+
+  // Relationships
+  userId   String
+  courseId String
+  user     User   @relation(fields: [userId], references: [id])
+  course   Course @relation(fields: [courseId], references: [id])
+
+  @@unique([userId, courseId])
+  @@map("enrollments")
+}
+
+model Module {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  orderIndex  Int
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relationships
+  courseId String
+  course   Course   @relation(fields: [courseId], references: [id])
+  lessons  Lesson[]
+
+  @@map("modules")
+}
+
+model Lesson {
+  id          String   @id @default(cuid())
+  title       String
+  content     String?
+  videoUrl    String?
+  orderIndex  Int
+  duration    Int?     // in minutes
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relationships
+  moduleId String
+  module   Module @relation(fields: [moduleId], references: [id])
+  files    File[]
+
+  @@map("lessons")
+}
+
+model Assignment {
+  id          String         @id @default(cuid())
+  title       String
+  description String
+  type        AssignmentType
+  maxPoints   Int            @default(100)
+  dueDate     DateTime
+  isPublished Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  // Relationships
+  courseId    String
+  course      Course       @relation(fields: [courseId], references: [id])
+  submissions Submission[]
+  files       File[]
+
+  @@map("assignments")
+}
+
+model Submission {
+  id          String           @id @default(cuid())
+  content     String?
+  status      SubmissionStatus @default(PENDING)
+  submittedAt DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  // Relationships
+  assignmentId String
+  userId       String
+  assignment   Assignment @relation(fields: [assignmentId], references: [id])
+  user         User       @relation(fields: [userId], references: [id])
+  files        File[]
+  grade        Grade?
+
+  @@unique([assignmentId, userId])
+  @@map("submissions")
+}
+
+model Grade {
+  id          String   @id @default(cuid())
+  points      Int
+  maxPoints   Int
+  feedback    String?
+  gradedAt    DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relationships
+  submissionId String     @unique
+  graderId     String
+  submission   Submission @relation(fields: [submissionId], references: [id])
+  grader       User       @relation(fields: [graderId], references: [id])
+
+  @@map("grades")
+}
+
+model Announcement {
+  id        String   @id @default(cuid())
+  title     String
+  content   String
+  isPinned  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relationships
+  courseId String
+  authorId String
+  course   Course @relation(fields: [courseId], references: [id])
+  author   User   @relation(fields: [authorId], references: [id])
+
+  @@map("announcements")
+}
+
+model Discussion {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  isLocked    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relationships
+  courseId String
+  course   Course           @relation(fields: [courseId], references: [id])
+  posts    DiscussionPost[]
+
+  @@map("discussions")
+}
+
+model DiscussionPost {
+  id        String   @id @default(cuid())
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relationships
+  discussionId String
+  authorId     String
+  parentId     String?
+  discussion   Discussion       @relation(fields: [discussionId], references: [id])
+  author       User             @relation(fields: [authorId], references: [id])
+  parent       DiscussionPost?  @relation("PostReplies", fields: [parentId], references: [id])
+  replies      DiscussionPost[] @relation("PostReplies")
+
+  @@map("discussion_posts")
+}
+
+model File {
+  id           String   @id @default(cuid())
+  originalName String
+  filename     String
+  mimetype     String
+  size         Int
+  path         String
+  uploadedAt   DateTime @default(now())
+
+  // Relationships - polymorphic
+  lessonId     String?
+  assignmentId String?
+  submissionId String?
+  lesson       Lesson?     @relation(fields: [lessonId], references: [id])
+  assignment   Assignment? @relation(fields: [assignmentId], references: [id])
+  submission   Submission? @relation(fields: [submissionId], references: [id])
+
+  @@map("files")
+}
